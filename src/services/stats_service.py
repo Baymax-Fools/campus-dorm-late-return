@@ -3,11 +3,15 @@
 负责仪表盘关键指标汇总、楼栋晚归分布统计、严重等级分布与高频预警学生排行榜。
 """
 
+import re
 from datetime import date
 from typing import Any, Dict, List, Optional
 
 from config import MONTHLY_WARNING_THRESHOLD
 from src.dao.database import DatabaseManager
+from src.services.exceptions import ValidationError
+
+_YEAR_MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
 
 class StatsService:
@@ -16,9 +20,17 @@ class StatsService:
     def __init__(self, db: DatabaseManager) -> None:
         self.db = db
 
+    @staticmethod
+    def _resolve_year_month(year_month: Optional[str]) -> str:
+        """校验并解析 YYYY-MM 格式查询月份。"""
+        ym = year_month if year_month is not None else date.today().strftime("%Y-%m")
+        if not _YEAR_MONTH_RE.match(ym):
+            raise ValidationError("月份格式错误，应为 YYYY-MM（如 2026-11）")
+        return ym
+
     def get_dashboard_summary(self, year_month: Optional[str] = None) -> Dict[str, Any]:
         """汇总当月晚归总数、待审批报备/申诉数及触发红色预警学生数。"""
-        ym = year_month or date.today().strftime("%Y-%m")
+        ym = self._resolve_year_month(year_month)
         with self.db.get_connection() as conn:
             counts = conn.execute(
                 """
@@ -89,7 +101,7 @@ class StatsService:
         self, year_month: Optional[str] = None, limit: int = 10
     ) -> List[Dict[str, Any]]:
         """获取指定月份学生违纪晚归频次排行榜与预警级别。"""
-        ym = year_month or date.today().strftime("%Y-%m")
+        ym = self._resolve_year_month(year_month)
         with self.db.get_connection() as conn:
             rows = conn.execute(
                 """
