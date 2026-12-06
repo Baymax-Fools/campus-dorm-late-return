@@ -27,6 +27,7 @@ from src.services.user_service import UserService
 
 _TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_YEAR_MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
 
 class LateRecordService:
@@ -346,7 +347,9 @@ class LateRecordService:
         self, student_id: int, year_month: Optional[str] = None
     ) -> Dict[str, Any]:
         """统计学生指定月份的有效违纪晚归次数，并判定是否触发预警。"""
-        ym = year_month or date.today().strftime("%Y-%m")
+        ym = year_month if year_month is not None else date.today().strftime("%Y-%m")
+        if not _YEAR_MONTH_RE.match(ym):
+            raise ValidationError("月份格式错误，应为 YYYY-MM（如 2026-11）")
         with self.db.get_connection() as conn:
             row = conn.execute(
                 """
