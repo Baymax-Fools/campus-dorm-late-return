@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>校园宿舍晚归管理系统 · 暨南大学软件工程课程设计</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">🏠</div>
+      <div>
+        <h1>校园宿舍晚归管理系统</h1>
+        <p>Campus Dormitory Late-Return Management System · MVC 三层架构</p>
+      </div>
+    </div>
+    <div id="user-panel" class="user-panel"></div>
+  </header>
+
+  <main class="container">
+    <div id="toast" class="toast hidden"></div>
+
+    <!-- 登录与注册视图 -->
+    <section id="auth-view" class="auth-grid">
+      <div class="card">
+        <div class="tabs">
+          <button class="tab active" data-auth-tab="login">账号登录</button>
+          <button class="tab" data-auth-tab="register">学生注册</button>
+        </div>
+
+        <form id="login-form" class="form">
+          <label>学号 / 管理员账号
+            <input type="text" name="username" placeholder="例如：dorm01、counselor01 或 2024050101" required />
+          </label>
+          <label>登录密码
+            <input type="password" name="password" placeholder="请输入密码" required />
+          </label>
+          <button type="submit" class="btn btn-primary full">安全登录</button>
+          <div class="demo-hints">
+            <strong>快速切换演示角色（一键登录）：</strong>
+            <div class="hint-row">
+              <button type="button" class="btn btn-ghost sm" onclick="quickLogin('dorm01','admin123')">宿管员：dorm01</button>
+              <button type="button" class="btn btn-ghost sm" onclick="quickLogin('counselor01','admin123')">辅导员：counselor01</button>
+              <button type="button" class="btn btn-ghost sm" onclick="quickLogin('2024050101','123456')">学生：2024050101</button>
+              <button type="button" class="btn btn-danger sm" onclick="quickLogin('2024050103','123456')">预警学生：2024050103</button>
+            </div>
+          </div>
+        </form>
+
+        <form id="register-form" class="form hidden">
+          <label>学号（4~32 位）
+            <input type="text" name="username" placeholder="例如：2024050188" required />
+          </label>
+          <label>真实姓名
+            <input type="text" name="full_name" placeholder="请输入姓名" required />
+          </label>
+          <label>选择入住寝室
+            <select id="reg-dorm-select" name="dorm_id" required></select>
+          </label>
+          <div class="two-input">
+            <label>所属学院 <input type="text" name="college" value="网络空间安全学院" /></label>
+            <label>联系电话 <input type="text" name="phone" placeholder="选填" /></label>
+          </div>
+          <label>设置登录密码（至少 6 位）
+            <input type="password" name="password" minlength="6" required />
+          </label>
+          <button type="submit" class="btn btn-primary full">完成注册并绑定宿舍</button>
+        </form>
+      </div>
+
+      <div class="card intro-card">
+        <h2>系统核心业务概览</h2>
+        <p class="sub-intro">标准门禁宵禁时间：<strong>23:00</strong> ｜ 轻度晚归：1~30 分钟 ｜ 严重晚归：&gt;30 分钟 ｜ 红色预警阈值：单月违纪 ≥ 3 次</p>
+        <ul>
+          <li><strong>用户与权限模块：</strong>PBKDF2 加盐口令哈希，区分在校学生、宿管员、学院辅导员三类角色。</li>
+          <li><strong>宿舍档案模块：</strong>楼栋与房间床位容量管理、学生住宿档案绑定与空床位实时校验。</li>
+          <li><strong>晚归登记与审批模块：</strong>支持跨午夜（00:00~06:00）归寝分钟数自动计算、提前报备审批与异常记录 7 日内申诉核销。</li>
+          <li><strong>统计与预警分析模块：</strong>各楼栋晚归分布柱状图、本月高频晚归红黄预警名单实时追踪。</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 主工作台 -->
+    <section id="app-view" class="hidden">
+      <div id="student-warning-banner" class="warning-banner hidden"></div>
+
+      <nav class="nav-tabs">
+        <button class="nav-btn active" data-panel="records">📋 晚归与报备记录</button>
+        <button class="nav-btn student-only hidden" data-panel="prereport">📝 提交提前报备</button>
+        <button class="nav-btn manager-only hidden" data-panel="register-late">🛎️ 门禁晚归登记</button>
+        <button class="nav-btn" data-panel="stats">📊 统计与预警看板</button>
+        <button class="nav-btn manager-only hidden" data-panel="dorms">🏢 宿舍与学生档案</button>
+      </nav>
+
+      <!-- 面板 1：晚归与报备记录 -->
+      <section id="panel-records" class="panel card">
+        <div class="toolbar">
+          <select id="filter-building" class="manager-only hidden" onchange="loadRecords()">
+            <option value="">全部楼栋</option>
+          </select>
+          <select id="filter-status" onchange="loadRecords()">
+            <option value="">全部状态</option>
+            <option value="recorded">已登记（违纪）</option>
+            <option value="pending">报备待审批</option>
+            <option value="approved">报备已批准</option>
+            <option value="rejected">报备已驳回</option>
+            <option value="appealed">申诉复核中</option>
+            <option value="revoked">申诉已撤销</option>
+          </select>
+          <button class="btn btn-ghost" onclick="loadRecords()">刷新记录</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>学生 / 宿舍</th>
+                <th>日期与归寝时间</th>
+                <th>晚归时长 / 等级</th>
+                <th>类型与事由</th>
+                <th>状态 / 审核备注</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="records-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 面板 2：学生提交提前晚归报备 -->
+      <section id="panel-prereport" class="panel card hidden">
+        <h3>提交提前晚归报备申请</h3>
+        <p class="sub">因实验室科研、竞赛集训、就医或车次延误预计晚于 23:00 归寝时，请提前提交报备；批准后不计入月度违纪预警。</p>
+        <form id="prereport-form" class="form narrow-form">
+          <div class="two-input">
+            <label>报备日期 <input type="date" name="record_date" id="pre-date" required /></label>
+            <label>预计归寝时间（24h，如 23:40 或 00:20）<input type="text" name="return_time" placeholder="23:45" required /></label>
+          </div>
+          <label>晚归事由说明（至少 4 字）
+            <input type="text" name="reason" placeholder="例如：在实验楼 N515 调试软件工程课程设计" required />
+          </label>
+          <button type="submit" class="btn btn-primary">提交报备申请</button>
+        </form>
+      </section>
+
+      <!-- 面板 3：宿管员/辅导员现场晚归登记 -->
+      <section id="panel-register-late" class="panel card hidden">
+        <h3>门禁晚归 / 彻夜未归现场登记</h3>
+        <p class="sub">系统将依据标准宵禁时间（23:00）自动核算跨午夜晚归分钟数、评定等级，并即时检测学生本月是否触发红色预警。</p>
+        <form id="register-late-form" class="form narrow-form">
+          <div class="two-input">
+            <label>学生学号 <input type="text" name="student_username" placeholder="例如：2024050101" required /></label>
+            <label>登记日期 <input type="date" name="record_date" id="reg-late-date" required /></label>
+          </div>
+          <div class="two-input">
+            <label>实际刷卡归寝时间（HH:MM）<input type="text" name="return_time" placeholder="23:35 或 00:20" value="23:35" /></label>
+            <label class="checkbox-box">
+              <input type="checkbox" name="is_unreturned" id="chk-unreturned" /> 标记为彻夜未归（免填归寝时间）
+            </label>
+          </div>
+          <label>晚归原因 / 现场核实备注
+            <input type="text" name="reason" placeholder="例如：校外自习/聚餐未按时返校" required />
+          </label>
+          <button type="submit" class="btn btn-primary">确认登记晚归</button>
+        </form>
+      </section>
+
+      <!-- 面板 4：统计与预警看板 -->
+      <section id="panel-stats" class="panel hidden">
+        <div id="kpi-grid" class="kpi-grid"></div>
+        <div class="stats-two-col">
+          <div class="card">
+            <h3>各楼栋违纪晚归分布</h3>
+            <div id="building-bars" class="bar-list"></div>
+          </div>
+          <div class="card">
+            <h3>本月高频晚归预警名单</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>学生</th>
+                    <th>宿舍</th>
+                    <th>本月违纪</th>
+                    <th>累计迟归</th>
+                    <th>预警等级</th>
+                  </tr>
+                </thead>
+                <tbody id="warnings-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 面板 5：宿舍与学生档案 -->
+      <section id="panel-dorms" class="panel hidden">
+        <div class="stats-two-col">
+          <div class="card">
+            <h3>新增宿舍房间档案</h3>
+            <form id="add-dorm-form" class="form">
+              <div class="two-input">
+                <label>楼栋名称 <input name="building" placeholder="例如：T3栋" required /></label>
+                <label>房间号 <input name="room_no" placeholder="例如：602" required /></label>
+              </div>
+              <div class="two-input">
+                <label>床位容量 <input name="capacity" type="number" min="1" max="12" value="4" required /></label>
+                <label>责任宿管 <input name="manager_name" value="李宿管" required /></label>
+              </div>
+              <button type="submit" class="btn btn-primary full">创建宿舍档案</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h3>在住学生住宿名册</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>学号</th>
+                    <th>姓名</th>
+                    <th>宿舍房间</th>
+                    <th>学院</th>
+                    <th>账号状态</th>
+                  </tr>
+                </thead>
+                <tbody id="students-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

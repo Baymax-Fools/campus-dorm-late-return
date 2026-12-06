@@ -1,7 +1,6 @@
-﻿"""校园宿舍晚归管理系统 Flask 应用工厂与启动入口。"""
+"""校园宿舍晚归管理系统 Flask 应用工厂与启动入口。"""
 
-import os
-from flask import Flask, jsonify, render_template
+from flask import Flask, render_template
 
 from config import DEFAULT_DB_PATH, HOST, PORT, SECRET_KEY
 from src.controllers import create_api_blueprint
@@ -42,16 +41,16 @@ def create_app(db_path: str = DEFAULT_DB_PATH, seed_demo: bool = True) -> Flask:
     app.register_blueprint(api_bp)
 
     @app.route("/")
-    def index():
-        tpl = os.path.join(app.root_path, "templates", "index.html")
-        if os.path.exists(tpl):
-            return render_template("index.html")
-        return jsonify({"service": "campus-dorm-late-return", "status": "running"})
+    def index() -> str:
+        return render_template("index.html")
 
     return app
 
 
 if __name__ == "__main__":
     application = create_app()
-    print(f"校园宿舍晚归管理系统 API 服务已启动: http://{HOST}:{PORT}")
+    print(f"校园宿舍晚归管理系统已启动: http://{HOST}:{PORT}")
+    print("宿管员演示账号: dorm01 / admin123")
+    print("辅导员演示账号: counselor01 / admin123")
+    print("学生端演示账号: 2024050101 / 123456（或 2024050103 查看红色预警）")
     application.run(host=HOST, port=PORT, debug=False)
